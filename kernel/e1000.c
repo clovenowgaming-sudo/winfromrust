@@ -64,6 +64,27 @@ static struct tx_desc tx_ring[TX_RING_SIZE]
 #define REG_RAL0	0x5400
 #define REG_RAH0	0x5404
 
+static void log_hex32(uint32_t v)
+{
+	static const char hex[] = "0123456789abcdef";
+	int shift;
+	serial_write_string("0x");
+	for (shift = 28; shift >= 0; shift -= 4)
+		serial_write_char(hex[(v >> shift) & 0xF]);
+}
+
+static void log_mac_bytes(const uint8_t mac[6])
+{
+	static const char hex[] = "0123456789abcdef";
+	int i, nib;
+	for (i = 0; i < 6; i++) {
+		if (i > 0)
+			serial_write_char(':');
+		for (nib = 4; nib >= 0; nib -= 4)
+			serial_write_char(hex[(mac[i] >> nib) & 0xF]);
+	}
+}
+
 static uint32_t reg_read(uint32_t off)
 {
 	return e1000_mmio[off >> 2];
@@ -220,12 +241,21 @@ int e1000_init(void)
 	reg_write(REG_CTRL, ctrl | (1u << 6) | (1u << 5));
 
 	e1000_present = 1;
+	serial_write_string("[E1000] found BAR=");
+	log_hex32((uint32_t)(uintptr_t)e1000_mmio);
+	serial_write_string(" STATUS=");
+	log_hex32(reg_read(REG_STATUS));
+	serial_write_string(" MAC=");
+	log_mac_bytes(e1000_mac);
+	serial_write_string("\n");
 	return 0;
 }
 
+static uint32_t tx_timeout_log_count;
+
 int e1000_send(const uint8_t *frame, uint32_t len)
 {
-	struct tx_desc *d;
+	volatile struct tx_desc *d;
 	uint32_t idx;
 	uint32_t spin;
 
@@ -234,7 +264,7 @@ int e1000_send(const uint8_t *frame, uint32_t len)
 	idx = tx_tail_idx;
 	d = &tx_ring[idx];
 	memcpy(&tx_buffers[idx][0], frame, len);
-	memset(d, 0, sizeof(*d));
+	memset((void *)d, 0, sizeof(*d));
 	d->addr = (uint64_t)(uintptr_t)&tx_buffers[idx][0];
 	d->length = (uint16_t)len;
 	d->cmd = 0x01 | 0x02 | 0x08;	/* EOP | IFCS | RS */
@@ -246,12 +276,27 @@ int e1000_send(const uint8_t *frame, uint32_t len)
 			break;
 	}
 	tx_tail_idx = (uint16_t)((idx + 1) & (TX_RING_SIZE - 1));
-	return (d->status & 0x01) ? 0 : -1;
+	if (!(d->status & 0x01)) {
+		if (tx_timeout_log_count < 5) {
+			tx_timeout_log_count++;
+			serial_write_string("[E1000] TX timeout st=");
+			log_hex32(d->status);
+			serial_write_string(" TDH=");
+			log_hex32(reg_read(REG_TDH));
+			serial_write_string(" TDT=");
+			log_hex32(reg_read(REG_TDT));
+			serial_write_string(" STATUS=");
+			log_hex32(reg_read(REG_STATUS));
+			serial_write_string("\n");
+		}
+		return -1;
+	}
+	return 0;
 }
 
 int e1000_recv(uint8_t *out, uint32_t cap)
 {
-	struct rx_desc *d;
+	volatile struct rx_desc *d;
 	uint32_t len;
 	uint32_t copy_len;
 
