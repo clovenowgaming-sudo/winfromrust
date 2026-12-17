@@ -285,13 +285,19 @@ int e1000_send(const uint8_t *frame, uint32_t len)
 	d->status = 0;
 	__asm__ volatile ("" ::: "memory");
 	reg_write(REG_TDT, (idx + 1) & (TX_RING_SIZE - 1));
-	/* Wait for DD. A short spin is not enough: under emulation the
-	 * device model may only process the descriptor at the next
-	 * timer/API slice, so wait up to ~500 ms of PIT ticks (with a
-	 * large spin cap as a fallback if ticks are not advancing). */
+	/* Wait for completion. A short spin is not enough: under
+	 * emulation the device model may only process the descriptor
+	 * at the next timer/API slice, so wait up to ~500 ms of PIT
+	 * ticks (with a large spin cap as fallback if ticks stall).
+	 * Completion is DD set *or* TDH advanced past this descriptor:
+	 * the 82540/QEMU model advances TDH when it fetches the
+	 * descriptor, and DD writeback can lag the async send. The
+	 * upper layers poll RX for replies anyway, and this buffer is
+	 * not reused until the ring wraps, so TDH is a safe signal. */
 	{
 		uint32_t start = pit_get_ticks();
-		while (!(d->status & 0x01)) {
+		uint32_t want_tdh = (idx + 1) & (TX_RING_SIZE - 1);
+		while (!(d->status & 0x01) && reg_read(REG_TDH) != want_tdh) {
 			if ((uint32_t)(pit_get_ticks() - start) > 50)
 				break;
 			if (++spin > 5000000u)
@@ -299,7 +305,8 @@ int e1000_send(const uint8_t *frame, uint32_t len)
 		}
 	}
 	tx_tail_idx = (uint16_t)((idx + 1) & (TX_RING_SIZE - 1));
-	if (!(d->status & 0x01)) {
+	if (!(d->status & 0x01) &&
+	    reg_read(REG_TDH) != ((idx + 1) & (TX_RING_SIZE - 1))) {
 		if (tx_timeout_log_count < 5) {
 			tx_timeout_log_count++;
 			serial_write_string("[E1000] TX timeout st=");

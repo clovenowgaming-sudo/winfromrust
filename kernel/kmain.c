@@ -122,7 +122,7 @@ void kmain(uint32_t magic, uint32_t mboot_info)
 		static char nettest_buf[2048];
 		uint32_t nettest_len = 0;
 		uint32_t ping_ticks = 0;
-		int ping_rc = net_ping("10.0.2.2", 7, &ping_ticks);
+		int ping_rc = net_ping("10.0.2.2", 8, &ping_ticks);
 		serial_write_string("[NETTEST] ping 10.0.2.2 rc=");
 		serial_write_i32((int32_t)ping_rc);
 		serial_write_string(" ticks=");
