@@ -37,6 +37,46 @@ static void put32(uint8_t *p, uint32_t v)
 	p[3] = (uint8_t)(v & 0xFF);
 }
 
+/* Small serial diagnostics (first packets only, so browsing does
+ * not flood the console). Visible in QEMU -serial stdio / CI log. */
+static uint32_t net_tx_log_count;
+static uint32_t net_rx_log_count;
+
+static void log_u32(uint32_t v)
+{
+	char digits[10];
+	int n = 0;
+	if (v == 0) {
+		serial_write_char('0');
+		return;
+	}
+	while (v > 0 && n < 10) {
+		digits[n++] = (char)('0' + (v % 10));
+		v /= 10;
+	}
+	while (n > 0)
+		serial_write_char(digits[--n]);
+}
+
+static void log_hex16(uint16_t v)
+{
+	static const char hex[] = "0123456789abcdef";
+	int shift;
+	serial_write_string("0x");
+	for (shift = 12; shift >= 0; shift -= 4)
+		serial_write_char(hex[(v >> shift) & 0xF]);
+}
+
+static void log_ip_bytes(const uint8_t ip[4])
+{
+	int i;
+	for (i = 0; i < 4; i++) {
+		if (i > 0)
+			serial_write_char('.');
+		log_u32(ip[i]);
+	}
+}
+
 static int ip_eq(const uint8_t a[4], const uint8_t b[4])
 {
 	return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
@@ -180,7 +220,18 @@ static int eth_send(const uint8_t dst_mac[6], uint16_t ethertype,
 	memcpy(tx_frame + 6, our_mac, 6);
 	put16(tx_frame + 12, ethertype);
 	memcpy(tx_frame + 14, payload, len);
-	return e1000_send(tx_frame, total);
+	{
+		int rc = e1000_send(tx_frame, total);
+		if (rc == 0 && net_tx_log_count < 10) {
+			net_tx_log_count++;
+			serial_write_string("[NETTX] eth=");
+			log_hex16(ethertype);
+			serial_write_string(" len=");
+			log_u32(total);
+			serial_write_string("\n");
+		}
+		return rc;
+	}
 }
 
 static int net_poll_once(void);
@@ -215,6 +266,9 @@ static int arp_resolve(const uint8_t ip[4], uint8_t mac_out[6])
 		while (pit_get_ticks() == start)
 			net_poll_once();
 	}
+	serial_write_string("[NET] ARP timeout for ");
+	log_ip_bytes(ip);
+	serial_write_string("\n");
 	return arp_lookup(ip, mac_out);
 }
 
@@ -465,6 +519,14 @@ static int net_poll_once(void)
 	if (len < 14)
 		return 0;
 	ethertype = get16(rx_frame + 12);
+	if (net_rx_log_count < 10) {
+		net_rx_log_count++;
+		serial_write_string("[NETRX] eth=");
+		log_hex16(ethertype);
+		serial_write_string(" len=");
+		log_u32((uint32_t)len);
+		serial_write_string("\n");
+	}
 	if (ethertype == 0x0806)
 		handle_arp(rx_frame, (uint32_t)len);
 	else if (ethertype == 0x0800)
@@ -576,16 +638,36 @@ static int dns_resolve(const char *host, uint32_t host_len, uint8_t ip_out[4])
 		put16(seg + 0, dns_local_port);
 		put16(seg + 2, 53);
 		put16(seg + 4, udp_len);
-		put16(seg + 6, 0);	/* checksum optional in IPv4 */
 		memcpy(seg + 8, dns_query, qlen);
-		if (ip_send(dns_ip, 17, seg, udp_len) < 0)
+		{
+			uint32_t sum = 0;
+			uint16_t csum;
+			sum = checksum_add(our_ip, 4, sum);
+			sum = checksum_add(dns_ip, 4, sum);
+			sum += 17;
+			sum += udp_len;
+			sum = checksum_add(seg, udp_len, sum);
+			csum = checksum_finish(sum);
+			put16(seg + 6, csum == 0 ? 0xFFFF : csum);
+		}
+		if (ip_send(dns_ip, 17, seg, udp_len) < 0) {
+			serial_write_string("[NET] DNS send failed (ARP?)\n");
 			return -1;
+		}
 		wait_ticks(200);	/* 2 s */
 		if (dns_ready && dns_parse_a(ip_out) == 0) {
 			net_flags |= 2;
 			return 0;
 		}
+		if (dns_ready) {
+			serial_write_string("[NET] DNS response unparsable len=");
+			log_u32(dns_len);
+			serial_write_string("\n");
+		}
 	}
+	serial_write_string("[NET] DNS timeout for ");
+	serial_write_string(host);
+	serial_write_string("\n");
 	return -1;
 }
 
