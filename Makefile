@@ -31,8 +31,9 @@ ASMFLAGS := $(CFLAGS)
 C_SRCS := kernel/kmain.c kernel/gdt.c kernel/idt.c kernel/pic.c \
           kernel/pit.c kernel/keyboard.c kernel/mouse.c kernel/vga.c \
           kernel/serial.c kernel/string.c kernel/panic.c kernel/e1000.c \
-          kernel/net.c
-ASM_SRCS := boot/boot.S kernel/isr.S
+          kernel/net.c kernel/sha.c kernel/aes.c kernel/bigint.c \
+          kernel/x25519.c kernel/x509.c kernel/tls.c
+ASM_SRCS := boot/boot.S kernel/isr.S kernel/roots.S
 
 OBJS := $(patsubst %.c,$(BUILD)/%.o,$(C_SRCS)) \
         $(patsubst %.S,$(BUILD)/%.o,$(ASM_SRCS))

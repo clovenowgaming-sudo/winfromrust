@@ -142,6 +142,18 @@ void kmain(uint32_t magic, uint32_t mboot_info)
 		serial_write_string(" body_len=");
 		serial_write_u32(nettest_len);
 		serial_write_string("\n");
+		if (ping_rc == 0) {
+			uint32_t https_len = 0;
+			int https_code =
+				net_http_get("https://example.com/", 20,
+					     nettest_buf, sizeof(nettest_buf),
+					     &https_len);
+			serial_write_string("[NETTEST] https://example.com/ status=");
+			serial_write_i32((int32_t)https_code);
+			serial_write_string(" body_len=");
+			serial_write_u32(https_len);
+			serial_write_string("\n");
+		}
 	}
 
 	for (;;) {

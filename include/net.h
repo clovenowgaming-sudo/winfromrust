@@ -12,7 +12,8 @@
  * out/out_len, or a negative error:
  *   -100 invalid URL        -101 DNS failure     -102 TCP timeout
  *   -103 no NIC             -104 ARP timeout     -105 TCP reset/error
- *   -106 invalid HTTP       -109 unsupported scheme (https needs TLS)
+ *   -106 invalid HTTP       -109 unsupported scheme (not http/https)
+ *   -120..-127 TLS errors (see tls.h)
  */
 int net_http_get(const char *url, uint32_t url_len,
 		 char *out, uint32_t out_cap, uint32_t *out_len);
@@ -24,5 +25,18 @@ int net_ping(const char *ip_str, uint32_t str_len, uint32_t *elapsed_ticks);
 void net_init(void);
 uint32_t net_state(void);	/* bit0 NIC up, bit1 DNS resolved ok,
 				   bit2 gateway ARP known */
+
+/* Raw TCP stream API used by the TLS layer (kernel/tls.c). Incoming
+ * bytes accumulate in the caller-provided buffer; consume bytes
+ * from the front with net_tcp_consume(). */
+int net_tcp_connect_ip(const uint8_t ip[4], uint16_t port,
+		       char *recv_buf, uint32_t recv_cap);
+void net_tcp_send_data(const uint8_t *data, uint32_t len);
+char *net_tcp_recv_buffer(uint32_t *len_out);
+void net_tcp_consume(uint32_t n);
+int net_tcp_poll(void);		/* 1 if a packet was processed */
+int net_tcp_finished(void);	/* FIN seen or RST error */
+int net_tcp_error_state(void);
+void net_tcp_close_graceful(void);
 
 #endif

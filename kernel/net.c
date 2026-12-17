@@ -10,6 +10,7 @@
 #include <pit.h>
 #include <e1000.h>
 #include <net.h>
+#include <tls.h>
 
 /* ---- byte order helpers -------------------------------------------------- */
 static uint16_t get16(const uint8_t *p)
@@ -702,6 +703,60 @@ static void tcp_close(void)
 	tcp_state = TCP_CLOSED;
 }
 
+/* ---- raw TCP stream API (for kernel/tls.c) --------------------------------- */
+
+int net_tcp_connect_ip(const uint8_t ip[4], uint16_t port,
+		       char *recv_buf, uint32_t recv_cap)
+{
+	tcp_out = recv_buf;
+	tcp_out_cap = recv_cap;
+	return tcp_connect(ip, port);
+}
+
+void net_tcp_send_data(const uint8_t *data, uint32_t len)
+{
+	while (len > 0) {
+		uint32_t chunk = len > 1460 ? 1460 : len;
+		tcp_send_packet(0x18, data, chunk);	/* PSH+ACK */
+		data += chunk;
+		len -= chunk;
+	}
+}
+
+char *net_tcp_recv_buffer(uint32_t *len_out)
+{
+	*len_out = tcp_recv_len;
+	return tcp_out;
+}
+
+void net_tcp_consume(uint32_t n)
+{
+	if (n > tcp_recv_len)
+		n = tcp_recv_len;
+	memmove(tcp_out, tcp_out + n, tcp_recv_len - n);
+	tcp_recv_len -= n;
+}
+
+int net_tcp_poll(void)
+{
+	return net_poll_once();
+}
+
+int net_tcp_finished(void)
+{
+	return tcp_fin || tcp_error;
+}
+
+int net_tcp_error_state(void)
+{
+	return tcp_error;
+}
+
+void net_tcp_close_graceful(void)
+{
+	tcp_close();
+}
+
 /* ---- HTTP ------------------------------------------------------------------ */
 static char http_url[768];
 static char http_host[128];
@@ -823,6 +878,9 @@ static int http_get_inner(const char *url, char *out, uint32_t out_cap,
 	uint32_t url_len = 0;
 	uint32_t host_len;
 	uint8_t remote_ip[4];
+	uint32_t tls_raw_len = 0;
+	int tls_done = 0;
+	int is_https = 0;
 	int status;
 
 	if (depth > 3)
@@ -833,11 +891,14 @@ static int http_get_inner(const char *url, char *out, uint32_t out_cap,
 	memcpy(http_url, url, url_len);
 	http_url[url_len] = '\0';
 
-	if (starts_with(http_url, "https://"))
-		return -109;	/* TLS stack not included (v0.2) */
-	if (!starts_with(http_url, "http://"))
+	if (starts_with(http_url, "https://")) {
+		is_https = 1;
+		host_start = http_url + 8;
+	} else if (starts_with(http_url, "http://")) {
+		host_start = http_url + 7;
+	} else {
 		return -100;
-	host_start = http_url + 7;
+	}
 
 	/* Host is up to the first ':' or '/'. */
 	p = host_start;
@@ -849,7 +910,7 @@ static int http_get_inner(const char *url, char *out, uint32_t out_cap,
 	memcpy(http_host, host_start, host_len);
 	http_host[host_len] = '\0';
 
-	http_port = 80;
+	http_port = is_https ? 443 : 80;
 	if (*p == ':') {
 		uint32_t port = 0;
 		p++;
@@ -880,6 +941,14 @@ static int http_get_inner(const char *url, char *out, uint32_t out_cap,
 			return -101;
 	}
 
+	if (is_https) {
+		int trc = tls_fetch_raw(http_host, host_len, remote_ip,
+					http_port, http_path, out, out_cap,
+					&tls_raw_len);
+		if (trc < 0)
+			return trc;
+		tls_done = 1;
+	} else {
 	tcp_out = out;
 	tcp_out_cap = out_cap;
 	status = tcp_connect(remote_ip, http_port);
@@ -948,9 +1017,10 @@ static int http_get_inner(const char *url, char *out, uint32_t out_cap,
 		tcp_close();
 		return -105;
 	}
+	} /* end plain-HTTP else */
 
 	{
-		uint32_t raw_len = tcp_recv_len;
+		uint32_t raw_len = tls_done ? tls_raw_len : tcp_recv_len;
 		uint32_t header_end = 0;
 		uint32_t body_start;
 		uint32_t body_len;
@@ -1014,17 +1084,16 @@ static int http_get_inner(const char *url, char *out, uint32_t out_cap,
 			location[loc_len] = '\0';
 			if (!found || loc_len == 0)
 				is_redirect = 0;
-			else if (starts_with(location, "https://"))
-				return -109;
 			else {
 				uint32_t pos = 0;
 				const char *src;
-				if (starts_with(location, "http://")) {
+				if (starts_with(location, "http://") ||
+				    starts_with(location, "https://")) {
 					src = location;
 					while (*src && pos < sizeof(next_url) - 1)
 						next_url[pos++] = *src++;
 				} else if (location[0] == '/') {
-					src = "http://";
+					src = is_https ? "https://" : "http://";
 					while (*src && pos < sizeof(next_url) - 1)
 						next_url[pos++] = *src++;
 					src = http_host;
@@ -1055,7 +1124,7 @@ static int http_get_inner(const char *url, char *out, uint32_t out_cap,
 					/* Relative to the current path directory. */
 					uint32_t last_slash = 0;
 					uint32_t i3;
-					src = "http://";
+					src = is_https ? "https://" : "http://";
 					while (*src && pos < sizeof(next_url) - 1)
 						next_url[pos++] = *src++;
 					src = http_host;
