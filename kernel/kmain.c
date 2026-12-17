@@ -19,6 +19,24 @@ static void log_line(const char *s)
 	vga_write_string("\n");
 }
 
+/* Enable SSE (required by the i686 Rust ABI: SSE2 is mandatory there).
+ * Sets CR0.EM=0/MP=1/TS=0 and CR4.OSFXSR+OSXMMEXCPT so SSE2 instructions
+ * emitted by the Rust staticlib execute instead of raising #UD/#NM.
+ * The C kernel itself is compiled -mno-sse and never touches XMM/MMX
+ * state, and interrupts save no FP state (single-threaded kernel). */
+static void sse_init(void)
+{
+	uint32_t cr0, cr4;
+	__asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
+	cr0 &= ~((1u << 2) | (1u << 3));	/* EM=0, TS=0 */
+	cr0 |= (1u << 1);			/* MP=1 */
+	__asm__ volatile ("mov %0, %%cr0" : : "r"(cr0));
+	__asm__ volatile ("mov %%cr4, %0" : "=r"(cr4));
+	cr4 |= (1u << 9) | (1u << 10);		/* OSFXSR + OSXMMEXCPT */
+	__asm__ volatile ("mov %0, %%cr4" : : "r"(cr4));
+	__asm__ volatile ("fninit");
+}
+
 void kmain(uint32_t magic, uint32_t mboot_info)
 {
 	(void)mboot_info;
@@ -46,6 +64,9 @@ void kmain(uint32_t magic, uint32_t mboot_info)
 
 	keyboard_init();
 	log_line("[OK] PS/2 keyboard ready");
+
+	sse_init();
+	log_line("[OK] SSE enabled (CR4.OSFXSR) for the Rust staticlib");
 
 	__asm__ volatile ("sti");
 

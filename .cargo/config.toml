@@ -1,9 +1,10 @@
 # Rust flags for the freestanding i686 kernel staticlib:
 # - static relocation model (no PIC thunks / GOT needed in a kernel)
-# - no SSE/MMX/SIMD + soft-float: the kernel never enables SSE/FPU,
-#   so Rust must only emit plain integer instructions.
+# SSE2 stays enabled: it is mandatory in the i686-unknown-linux-gnu ABI
+# (rustc rejects -sse2/+soft-float for this target). The kernel enables
+# SSE early (CR4.OSFXSR in kmain's sse_init) before calling into Rust,
+# and newer extensions (SSE3+) are off in the pentium4 baseline target.
 [target.i686-unknown-linux-gnu]
 rustflags = [
     "-C", "relocation-model=static",
-    "-C", "target-feature=-sse,-sse2,-sse3,-mmx,-simd,-avx,+soft-float",
 ]

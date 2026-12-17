@@ -82,9 +82,11 @@ protected mode 32-bit. Kernel C menginisialisasi GDT, IDT (32 exception +
 memanggil `wm_init()` dari Rust. Rust menggambar desktop (ikon, window,
 Start menu, taskbar, jam) ke VGA text memory `0xB8000`. Event loop
 `kmain` meneruskan scancode keyboard dan tick timer ke Rust.
-Rust dikompilasi sebagai `staticlib` i686 dengan `panic=abort`,
-soft-float dan tanpa SSE (`relocation-model=static`), lalu di-link
-bersama objek C/Assembly menjadi satu ELF kernel.
+Rust dikompilasi sebagai `staticlib` i686 dengan `panic=abort` dan
+`relocation-model=static`. Baseline target-nya SSE2 (wajib di ABI
+`i686-unknown-linux-gnu`), jadi kernel mengaktifkan SSE lebih dulu
+(`CR4.OSFXSR`, lihat `sse_init` di `kmain.c`) sebelum `wm_init()`.
+Library Rust lalu di-link bersama objek C/Assembly menjadi satu ELF.
 
 ## Lisensi
 

@@ -2,8 +2,9 @@
 //!
 //! The C kernel owns boot, interrupts and drivers; this crate owns
 //! the desktop: windows, Start menu, taskbar and clock. It is
-//! compiled for i686-unknown-linux-gnu with panic=abort and
-//! soft-float/no-SSE codegen, then linked into the kernel ELF.
+//! compiled for i686-unknown-linux-gnu with panic=abort and the
+//! pentium4/SSE2 baseline (SSE is enabled by the kernel before
+//! wm_init runs), then linked into the kernel ELF.
 
 #![no_std]
 
