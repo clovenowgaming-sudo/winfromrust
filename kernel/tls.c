@@ -493,7 +493,36 @@ int tls_fetch_raw(const char *host, uint32_t host_len,
 			if (rc < 0)
 				return tls_fail(rc);
 		} else if (rtype == 21) {
-			log_tls("plaintext alert received");
+			uint8_t *abuf = (uint8_t *)net_tcp_recv_buffer(&rlen);
+			serial_write_string("[TLS] alert level=");
+			if (plen >= 1) {
+				char d[4];
+				int n = 0;
+				uint32_t v = abuf[5];
+				if (v == 0)
+					d[n++] = '0';
+				while (v > 0 && n < 3) {
+					d[n++] = (char)('0' + (v % 10));
+					v /= 10;
+				}
+				while (n > 0)
+					serial_write_char(d[--n]);
+			}
+			serial_write_string(" desc=");
+			if (plen >= 2) {
+				char d[4];
+				int n = 0;
+				uint32_t v = abuf[6];
+				if (v == 0)
+					d[n++] = '0';
+				while (v > 0 && n < 3) {
+					d[n++] = (char)('0' + (v % 10));
+					v /= 10;
+				}
+				while (n > 0)
+					serial_write_char(d[--n]);
+			}
+			serial_write_string("\n");
 			return tls_fail(TLS_ERR_ALERT);
 		} else {
 			return tls_fail(TLS_ERR_MALFORMED);
