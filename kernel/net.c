@@ -37,11 +37,8 @@ static void put32(uint8_t *p, uint32_t v)
 	p[3] = (uint8_t)(v & 0xFF);
 }
 
-/* Small serial diagnostics (first packets only, so browsing does
- * not flood the console). Visible in QEMU -serial stdio / CI log. */
-static uint32_t net_tx_log_count;
-static uint32_t net_rx_log_count;
-
+/* Small serial diagnostics for network failures (visible in
+ * QEMU -serial stdio / CI log). */
 static void log_u32(uint32_t v)
 {
 	char digits[10];
@@ -56,15 +53,6 @@ static void log_u32(uint32_t v)
 	}
 	while (n > 0)
 		serial_write_char(digits[--n]);
-}
-
-static void log_hex16(uint16_t v)
-{
-	static const char hex[] = "0123456789abcdef";
-	int shift;
-	serial_write_string("0x");
-	for (shift = 12; shift >= 0; shift -= 4)
-		serial_write_char(hex[(v >> shift) & 0xF]);
 }
 
 static void log_ip_bytes(const uint8_t ip[4])
@@ -220,18 +208,7 @@ static int eth_send(const uint8_t dst_mac[6], uint16_t ethertype,
 	memcpy(tx_frame + 6, our_mac, 6);
 	put16(tx_frame + 12, ethertype);
 	memcpy(tx_frame + 14, payload, len);
-	{
-		int rc = e1000_send(tx_frame, total);
-		if (rc == 0 && net_tx_log_count < 10) {
-			net_tx_log_count++;
-			serial_write_string("[NETTX] eth=");
-			log_hex16(ethertype);
-			serial_write_string(" len=");
-			log_u32(total);
-			serial_write_string("\n");
-		}
-		return rc;
-	}
+	return e1000_send(tx_frame, total);
 }
 
 static int net_poll_once(void);
@@ -520,14 +497,6 @@ static int net_poll_once(void)
 	if (len < 14)
 		return 0;
 	ethertype = get16(rx_frame + 12);
-	if (net_rx_log_count < 10) {
-		net_rx_log_count++;
-		serial_write_string("[NETRX] eth=");
-		log_hex16(ethertype);
-		serial_write_string(" len=");
-		log_u32((uint32_t)len);
-		serial_write_string("\n");
-	}
 	if (ethertype == 0x0806)
 		handle_arp(rx_frame, (uint32_t)len);
 	else if (ethertype == 0x0800)

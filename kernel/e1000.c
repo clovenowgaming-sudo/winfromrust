@@ -276,7 +276,6 @@ int e1000_init(void)
 }
 
 static uint32_t tx_timeout_log_count;
-static uint32_t tx_send_log_count;
 
 int e1000_send(const uint8_t *frame, uint32_t len)
 {
@@ -287,18 +286,6 @@ int e1000_send(const uint8_t *frame, uint32_t len)
 	if (!e1000_present || len > PKT_BUF_SIZE)
 		return -1;
 	idx = tx_tail_idx;
-	if (tx_send_log_count < 8) {
-		tx_send_log_count++;
-		serial_write_string("[E1000] send idx=");
-		log_hex32(idx);
-		serial_write_string(" len=");
-		log_hex32(len);
-		serial_write_string(" buf=");
-		log_hex32((uint32_t)(uintptr_t)&tx_buffers[idx][0]);
-		serial_write_string(" ring=");
-		log_hex32((uint32_t)(uintptr_t)&tx_ring[0]);
-		serial_write_string("\n");
-	}
 	d = &tx_ring[idx];
 	memcpy(&tx_buffers[idx][0], frame, len);
 	memset((void *)d, 0, sizeof(*d));
