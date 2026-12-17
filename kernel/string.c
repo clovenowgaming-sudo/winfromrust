@@ -36,6 +36,19 @@ void *memset(void *dst, int value, size_t n)
 	return dst;
 }
 
+/* bcmp: referenced by Rust core (slice/str pattern search). */
+int bcmp(const void *a, const void *b, size_t n)
+{
+	const uint8_t *x = (const uint8_t *)a;
+	const uint8_t *y = (const uint8_t *)b;
+	size_t i;
+	for (i = 0; i < n; i++) {
+		if (x[i] != y[i])
+			return (int)x[i] - (int)y[i];
+	}
+	return 0;
+}
+
 int memcmp(const void *a, const void *b, size_t n)
 {
 	const uint8_t *x = (const uint8_t *)a;

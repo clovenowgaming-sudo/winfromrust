@@ -24,6 +24,12 @@ fn desktop() -> &'static mut Desktop {
     unsafe { &mut *addr_of_mut!(DESKTOP) }
 }
 
+/// Referenced by core's unwind tables (DW.ref.rust_eh_personality)
+/// even with panic=abort; with panic=abort this is never called,
+/// it only needs to exist for the final ld link of the kernel.
+#[no_mangle]
+pub extern "C" fn rust_eh_personality() {}
+
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
     loop {
