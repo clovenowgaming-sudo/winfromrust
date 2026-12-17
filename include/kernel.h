@@ -22,6 +22,18 @@ static inline void io_wait(void)
 	outb(0x80, 0x00);
 }
 
+static inline void outl(uint16_t port, uint32_t value)
+{
+	__asm__ volatile ("outl %0, %1" : : "a"(value), "Nd"(port));
+}
+
+static inline uint32_t inl(uint16_t port)
+{
+	uint32_t value;
+	__asm__ volatile ("inl %1, %0" : "=a"(value) : "Nd"(port));
+	return value;
+}
+
 /* --- Serial (COM1 + QEMU debugcon port 0xE9) --------------------------- */
 void serial_init(void);
 void serial_write_char(char c);

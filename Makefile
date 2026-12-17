@@ -30,7 +30,7 @@ ASMFLAGS := $(CFLAGS)
 
 C_SRCS := kernel/kmain.c kernel/gdt.c kernel/idt.c kernel/pic.c \
           kernel/pit.c kernel/keyboard.c kernel/vga.c kernel/serial.c \
-          kernel/string.c kernel/panic.c
+          kernel/string.c kernel/panic.c kernel/e1000.c kernel/net.c
 ASM_SRCS := boot/boot.S kernel/isr.S
 
 OBJS := $(patsubst %.c,$(BUILD)/%.o,$(C_SRCS)) \
@@ -58,8 +58,8 @@ $(KERNEL): $(OBJS) $(RUST_LIB) linker.ld
 
 rust: $(RUST_LIB)
 
-$(RUST_LIB): rust/src/lib.rs rust/src/desktop.rs rust/src/window.rs \
-             rust/src/vga.rs rust/Cargo.toml .cargo/config.toml rust-toolchain.toml
+$(RUST_LIB): $(wildcard rust/src/*.rs) rust/Cargo.toml \
+             .cargo/config.toml rust-toolchain.toml
 	mkdir -p $(BUILD)
 	cd rust && $(CARGO) build --release --target $(RUST_TGT)
 	cp rust/target/$(RUST_TGT)/release/libwinfromrust_wm.a $@ || \

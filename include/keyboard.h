@@ -17,6 +17,11 @@
 #define KEY_F4		(-12)	/* cycle focused window app */
 #define KEY_F5		(-13)	/* shrink focused window */
 #define KEY_F6		(-14)	/* grow focused window */
+#define KEY_F7		(-15)	/* run JS / reload page / save in Notepad */
+#define KEY_F8		(-16)	/* edit URL in Browser */
+#define KEY_PGUP	(-17)	/* scroll page up */
+#define KEY_PGDN	(-18)	/* scroll page down */
+#define KEY_DELETE	(-19)	/* delete selected file / task */
 
 void keyboard_init(void);
 void keyboard_irq(void);	/* called from IDT IRQ1 handler */

@@ -79,10 +79,13 @@ void keyboard_irq(void)
 	if (extended) {
 		extended = 0;
 		switch (scancode) {
-		case 0x48: queue_push(KEY_UP);    return;
-		case 0x50: queue_push(KEY_DOWN);  return;
-		case 0x4B: queue_push(KEY_LEFT);  return;
-		case 0x4D: queue_push(KEY_RIGHT); return;
+		case 0x48: queue_push(KEY_UP);     return;
+		case 0x50: queue_push(KEY_DOWN);   return;
+		case 0x4B: queue_push(KEY_LEFT);   return;
+		case 0x4D: queue_push(KEY_RIGHT);  return;
+		case 0x49: queue_push(KEY_PGUP);   return;
+		case 0x51: queue_push(KEY_PGDN);   return;
+		case 0x53: queue_push(KEY_DELETE); return;
 		default:   return;
 		}
 	}
@@ -99,6 +102,8 @@ void keyboard_irq(void)
 	case 0x3E: queue_push(KEY_F4); return;
 	case 0x3F: queue_push(KEY_F5); return;
 	case 0x40: queue_push(KEY_F6); return;
+	case 0x41: queue_push(KEY_F7); return;
+	case 0x42: queue_push(KEY_F8); return;
 	default: break;
 	}
 

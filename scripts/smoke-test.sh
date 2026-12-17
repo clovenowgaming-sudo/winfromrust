@@ -9,11 +9,12 @@ LOG="build/serial.log"
 mkdir -p build
 rm -f "$LOG"
 
-timeout 15 qemu-system-i386 \
+timeout 20 qemu-system-i386 \
     -cdrom "$ISO" \
     -boot d \
     -m 128 \
     -display none \
+    -nic user,model=e1000 \
     -serial "file:$LOG" \
     -monitor none \
     || true

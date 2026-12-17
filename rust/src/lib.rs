@@ -8,7 +8,13 @@
 
 #![no_std]
 
+mod browser;
 mod desktop;
+mod doom;
+mod fs;
+mod js;
+mod mc;
+mod net;
 mod vga;
 mod window;
 

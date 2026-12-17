@@ -7,6 +7,7 @@
 #include <pic.h>
 #include <pit.h>
 #include <keyboard.h>
+#include <net.h>
 #include <wm.h>
 
 #define MULTIBOOT_MAGIC 0x2BADB002
@@ -35,6 +36,33 @@ static void sse_init(void)
 	cr4 |= (1u << 9) | (1u << 10);		/* OSFXSR + OSXMMEXCPT */
 	__asm__ volatile ("mov %0, %%cr4" : : "r"(cr4));
 	__asm__ volatile ("fninit");
+}
+
+static void serial_write_u32(uint32_t value)
+{
+	char digits[10];
+	int n = 0;
+	if (value == 0) {
+		serial_write_char('0');
+		return;
+	}
+	while (value > 0 && n < 10) {
+		digits[n++] = (char)('0' + (value % 10));
+		value /= 10;
+	}
+	while (n > 0)
+		serial_write_char(digits[--n]);
+}
+
+static void serial_write_i32(int32_t value)
+{
+	if (value < 0) {
+		serial_write_char('-');
+		/* negation via unsigned arithmetic handles INT32_MIN */
+		serial_write_u32(0u - (uint32_t)value);
+	} else {
+		serial_write_u32((uint32_t)value);
+	}
 }
 
 void kmain(uint32_t magic, uint32_t mboot_info)
@@ -70,12 +98,38 @@ void kmain(uint32_t magic, uint32_t mboot_info)
 
 	__asm__ volatile ("sti");
 
-	log_line("[OK] Interrupts enabled, starting Rust window manager...");
+	log_line("[OK] Interrupts enabled");
+
+	net_init();
+	if (net_state() & 1)
+		log_line("[OK] Network: e1000 NIC ready (10.0.2.15/24 QEMU user-net)");
+	else
+		log_line("[WARN] No e1000 NIC found (Browser/Downloader offline)");
+
+	log_line("[OK] Starting Rust window manager...");
 	wm_init();
 
 	/* Printed only after Rust init returns: the CI smoke test
 	 * greps the serial log for this marker. */
 	serial_write_string("WINFROMRUST_BOOT_OK wm_init done\n");
+
+	/* Optional live-network check: fetches http://example.com/ over
+	 * the e1000 + TCP/IP stack and logs the result. The boot marker
+	 * above is already emitted, so a network failure here never
+	 * fails the boot smoke test; the [NETTEST] line in serial.log
+	 * shows whether DNS+TCP+HTTP worked end to end. */
+	if (net_state() & 1) {
+		static char nettest_buf[2048];
+		uint32_t nettest_len = 0;
+		int code = net_http_get("http://example.com/", 19,
+					nettest_buf, sizeof(nettest_buf),
+					&nettest_len);
+		serial_write_string("[NETTEST] http://example.com/ status=");
+		serial_write_i32((int32_t)code);
+		serial_write_string(" body_len=");
+		serial_write_u32(nettest_len);
+		serial_write_string("\n");
+	}
 
 	for (;;) {
 		int key = keyboard_pop();

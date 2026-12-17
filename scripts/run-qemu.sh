@@ -10,4 +10,5 @@ exec "$QEMU_SYSTEM" \
     -boot d \
     -m 128 \
     -vga std \
+    -nic user,model=e1000 \
     -serial stdio
