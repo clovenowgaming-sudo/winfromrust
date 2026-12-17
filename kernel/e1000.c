@@ -3,6 +3,7 @@
  * descriptor rings in DMA buffers. No interrupts: the kernel polls
  * from the network stack's wait loops (PIT ticks drive timeouts). */
 #include <kernel.h>
+#include <pit.h>
 #include <e1000.h>
 
 #define RX_RING_SIZE 32
@@ -271,9 +272,18 @@ int e1000_send(const uint8_t *frame, uint32_t len)
 	d->status = 0;
 	__asm__ volatile ("" ::: "memory");
 	reg_write(REG_TDT, (idx + 1) & (TX_RING_SIZE - 1));
-	for (spin = 0; spin < 100000; spin++) {
-		if (d->status & 0x01)
-			break;
+	/* Wait for DD. A short spin is not enough: under emulation the
+	 * device model may only process the descriptor at the next
+	 * timer/API slice, so wait up to ~500 ms of PIT ticks (with a
+	 * large spin cap as a fallback if ticks are not advancing). */
+	{
+		uint32_t start = pit_get_ticks();
+		while (!(d->status & 0x01)) {
+			if ((uint32_t)(pit_get_ticks() - start) > 50)
+				break;
+			if (++spin > 5000000u)
+				break;
+		}
 	}
 	tx_tail_idx = (uint16_t)((idx + 1) & (TX_RING_SIZE - 1));
 	if (!(d->status & 0x01)) {
