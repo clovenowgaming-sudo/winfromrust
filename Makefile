@@ -62,7 +62,9 @@ $(RUST_LIB): rust/src/lib.rs rust/src/desktop.rs rust/src/window.rs \
              rust/src/vga.rs rust/Cargo.toml .cargo/config.toml rust-toolchain.toml
 	mkdir -p $(BUILD)
 	cd rust && $(CARGO) build --release --target $(RUST_TGT)
-	cp rust/target/$(RUST_TGT)/release/libwinfromrust.a $@
+	cp rust/target/$(RUST_TGT)/release/libwinfromrust_wm.a $@ || \
+		cp target/$(RUST_TGT)/release/libwinfromrust_wm.a $@
+	test -f $@
 
 $(BUILD)/%.o: %.c include/kernel.h include/wm.h
 	mkdir -p $(dir $@)
