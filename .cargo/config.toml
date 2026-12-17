@@ -1,0 +1,9 @@
+# Rust flags for the freestanding i686 kernel staticlib:
+# - static relocation model (no PIC thunks / GOT needed in a kernel)
+# - no SSE/MMX/SIMD + soft-float: the kernel never enables SSE/FPU,
+#   so Rust must only emit plain integer instructions.
+[target.i686-unknown-linux-gnu]
+rustflags = [
+    "-C", "relocation-model=static",
+    "-C", "target-feature=-sse,-sse2,-sse3,-mmx,-simd,-avx,+soft-float",
+]

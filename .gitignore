@@ -1,0 +1,14 @@
+# build outputs
+build/
+dist/
+iso_root/
+target/
+rust/target/
+*.iso
+*.log
+
+# editor / OS noise
+.vscode/
+.idea/
+*.swp
+.DS_Store
