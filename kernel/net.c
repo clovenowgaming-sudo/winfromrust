@@ -606,6 +606,7 @@ static int dns_resolve(const char *host, uint32_t host_len, uint8_t ip_out[4])
 		static uint8_t seg[64];
 		uint16_t udp_len = (uint16_t)(8 + qlen);
 		dns_ready = 0;
+		memset(seg, 0, 8);	/* clear stale checksum field */
 		put16(seg + 0, dns_local_port);
 		put16(seg + 2, 53);
 		put16(seg + 4, udp_len);
@@ -636,6 +637,7 @@ static int dns_resolve(const char *host, uint32_t host_len, uint8_t ip_out[4])
 			serial_write_string("\n");
 		}
 	}
+	e1000_debug_rx();
 	serial_write_string("[NET] DNS timeout for ");
 	serial_write_string(host);
 	serial_write_string("\n");
