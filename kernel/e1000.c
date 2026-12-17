@@ -107,6 +107,18 @@ static uint32_t pci_read32(uint8_t bus, uint8_t dev, uint8_t fn, uint8_t reg)
 	return inl(0xCFC);
 }
 
+static void pci_write32(uint8_t bus, uint8_t dev, uint8_t fn, uint8_t reg,
+			uint32_t value)
+{
+	uint32_t addr = 0x80000000u
+		| ((uint32_t)bus << 16)
+		| ((uint32_t)dev << 11)
+		| ((uint32_t)fn << 8)
+		| (uint32_t)(reg & 0xFC);
+	outl(0xCF8, addr);
+	outl(0xCFC, value);
+}
+
 static int is_e1000(uint16_t vendor, uint16_t device)
 {
 	if (vendor != 0x8086)
@@ -145,6 +157,17 @@ static int pci_find_e1000(volatile uint32_t **mmio_out)
 						  (uint8_t)fn, 0x10);
 				if (bar0 & 0x1u)
 					continue;	/* I/O BAR, unsupported */
+				/* Enable Memory Space + Bus Mastering in the
+				 * PCI command register: without Bus Master
+				 * the device may not DMA descriptors/packets. */
+				{
+					uint32_t cmd = pci_read32((uint8_t)bus,
+								  (uint8_t)dev,
+								  (uint8_t)fn, 0x04);
+					cmd |= 0x00000006u;	/* MEM | BM */
+					pci_write32((uint8_t)bus, (uint8_t)dev,
+						    (uint8_t)fn, 0x04, cmd);
+				}
 				*mmio_out = (volatile uint32_t *)
 					(uintptr_t)(bar0 & 0xFFFFFFF0u);
 				return 1;
@@ -362,6 +385,38 @@ int e1000_recv(uint8_t *out, uint32_t cap)
 	reg_write(REG_RDT, rx_tail_idx);
 	rx_tail_idx = (uint16_t)((rx_tail_idx + 1) & (RX_RING_SIZE - 1));
 	return (int)len;
+}
+
+void e1000_debug_rx(void)
+{
+	static const char hexd[] = "0123456789abcdef";
+	uint32_t d;
+
+	if (!e1000_present)
+		return;
+	serial_write_string("[E1000RX] RCTL=");
+	log_hex32(reg_read(REG_RCTL));
+	serial_write_string(" RDH=");
+	log_hex32(reg_read(REG_RDH));
+	serial_write_string(" RDT=");
+	log_hex32(reg_read(REG_RDT));
+	serial_write_string(" RDLEN=");
+	log_hex32(reg_read(REG_RDLEN));
+	serial_write_string(" RDBAL=");
+	log_hex32(reg_read(REG_RDBAL));
+	serial_write_string("\n");
+	for (d = 0; d < 2; d++) {
+		const uint8_t *raw = (const uint8_t *)(void *)&rx_ring[d];
+		uint32_t i;
+		serial_write_string("[E1000RX] desc");
+		log_hex32(d);
+		serial_write_string("=");
+		for (i = 0; i < 16; i++) {
+			serial_write_char(hexd[(raw[i] >> 4) & 0xF]);
+			serial_write_char(hexd[raw[i] & 0xF]);
+		}
+		serial_write_string("\n");
+	}
 }
 
 void e1000_get_mac(uint8_t mac_out[6])

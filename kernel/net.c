@@ -266,6 +266,7 @@ static int arp_resolve(const uint8_t ip[4], uint8_t mac_out[6])
 		while (pit_get_ticks() == start)
 			net_poll_once();
 	}
+	e1000_debug_rx();
 	serial_write_string("[NET] ARP timeout for ");
 	log_ip_bytes(ip);
 	serial_write_string("\n");
