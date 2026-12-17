@@ -253,16 +253,29 @@ int e1000_init(void)
 }
 
 static uint32_t tx_timeout_log_count;
+static uint32_t tx_send_log_count;
 
 int e1000_send(const uint8_t *frame, uint32_t len)
 {
 	volatile struct tx_desc *d;
 	uint32_t idx;
-	uint32_t spin;
+	uint32_t spin = 0;
 
 	if (!e1000_present || len > PKT_BUF_SIZE)
 		return -1;
 	idx = tx_tail_idx;
+	if (tx_send_log_count < 8) {
+		tx_send_log_count++;
+		serial_write_string("[E1000] send idx=");
+		log_hex32(idx);
+		serial_write_string(" len=");
+		log_hex32(len);
+		serial_write_string(" buf=");
+		log_hex32((uint32_t)(uintptr_t)&tx_buffers[idx][0]);
+		serial_write_string(" ring=");
+		log_hex32((uint32_t)(uintptr_t)&tx_ring[0]);
+		serial_write_string("\n");
+	}
 	d = &tx_ring[idx];
 	memcpy(&tx_buffers[idx][0], frame, len);
 	memset((void *)d, 0, sizeof(*d));
@@ -297,6 +310,25 @@ int e1000_send(const uint8_t *frame, uint32_t len)
 			log_hex32(reg_read(REG_TDT));
 			serial_write_string(" STATUS=");
 			log_hex32(reg_read(REG_STATUS));
+			serial_write_string(" TDBAL=");
+			log_hex32(reg_read(REG_TDBAL));
+			serial_write_string(" TDLEN=");
+			log_hex32(reg_read(REG_TDLEN));
+			serial_write_string(" TCTL=");
+			log_hex32(reg_read(REG_TCTL));
+			serial_write_string(" CTRL=");
+			log_hex32(reg_read(REG_CTRL));
+			serial_write_string(" desc=");
+			{
+				static const char hexd[] = "0123456789abcdef";
+				const uint8_t *raw =
+					(const uint8_t *)(void *)&tx_ring[idx];
+				uint32_t i;
+				for (i = 0; i < 16; i++) {
+					serial_write_char(hexd[(raw[i] >> 4) & 0xF]);
+					serial_write_char(hexd[raw[i] & 0xF]);
+				}
+			}
 			serial_write_string("\n");
 		}
 		return -1;
