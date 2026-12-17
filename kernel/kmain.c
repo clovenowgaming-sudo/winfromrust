@@ -7,6 +7,7 @@
 #include <pic.h>
 #include <pit.h>
 #include <keyboard.h>
+#include <mouse.h>
 #include <net.h>
 #include <wm.h>
 
@@ -93,6 +94,11 @@ void kmain(uint32_t magic, uint32_t mboot_info)
 	keyboard_init();
 	log_line("[OK] PS/2 keyboard ready");
 
+	if (mouse_init())
+		log_line("[OK] PS/2 mouse ready (IRQ12, drag windows!)");
+	else
+		log_line("[WARN] PS/2 mouse did not ACK (keyboard-only mode)");
+
 	sse_init();
 	log_line("[OK] SSE enabled (CR4.OSFXSR) for the Rust staticlib");
 
@@ -140,8 +146,11 @@ void kmain(uint32_t magic, uint32_t mboot_info)
 
 	for (;;) {
 		int key = keyboard_pop();
+		int mdx, mdy, mbuttons;
 		if (key != 0)
 			wm_handle_key((int32_t)key);
+		if (mouse_poll(&mdx, &mdy, &mbuttons))
+			wm_mouse_move((int32_t)mdx, (int32_t)mdy, (int32_t)mbuttons);
 		wm_tick(pit_get_ticks());
 		if (wm_state() == 1)
 			break;

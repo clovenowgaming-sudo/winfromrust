@@ -59,6 +59,12 @@ pub extern "C" fn wm_handle_key(key: i32) {
     desktop().handle_key(key);
 }
 
+/// Called from the main loop when PS/2 mouse packets arrive.
+#[no_mangle]
+pub extern "C" fn wm_mouse_move(dx: i32, dy: i32, buttons: i32) {
+    desktop().handle_mouse(dx, dy, buttons);
+}
+
 /// Called every main-loop iteration with the PIT tick count (100 Hz).
 #[no_mangle]
 pub extern "C" fn wm_tick(ticks: u32) {

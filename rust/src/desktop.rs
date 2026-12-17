@@ -50,6 +50,14 @@ pub struct Desktop {
     clock_h: u8,
     clock_m: u8,
     clock_s: u8,
+    mouse_x: i32,
+    mouse_y: i32,
+    mouse_btn: i32,
+    mouse_acc_x: i32,
+    mouse_acc_y: i32,
+    drag_idx: i32,
+    drag_off_x: i32,
+    drag_off_y: i32,
 }
 
 impl Desktop {
@@ -66,6 +74,14 @@ impl Desktop {
             clock_h: 0,
             clock_m: 0,
             clock_s: 0,
+            mouse_x: 40,
+            mouse_y: 12,
+            mouse_btn: 0,
+            mouse_acc_x: 0,
+            mouse_acc_y: 0,
+            drag_idx: -1,
+            drag_off_x: 0,
+            drag_off_y: 0,
         }
     }
 
@@ -1072,6 +1088,107 @@ TASKMGR DOOM MINECRAFT TERMINAL ABOUT\n");
         self.draw();
     }
 
+    /// PS/2 mouse event from the C driver (deltas + button state).
+    pub fn handle_mouse(&mut self, dx: i32, dy: i32, buttons: i32) {
+        if self.halted {
+            return;
+        }
+        self.mouse_acc_x += dx;
+        let step_x = self.mouse_acc_x / 4;
+        self.mouse_acc_x -= step_x * 4;
+        self.mouse_x = (self.mouse_x + step_x).clamp(0, vga::COLS as i32 - 1);
+
+        self.mouse_acc_y += dy;
+        let step_y = self.mouse_acc_y / 4;
+        self.mouse_acc_y -= step_y * 4;
+        self.mouse_y = (self.mouse_y + step_y).clamp(0, vga::ROWS as i32 - 1);
+
+        let pressed = buttons & 1 != 0 && self.mouse_btn & 1 == 0;
+        let released = buttons & 1 == 0 && self.mouse_btn & 1 != 0;
+        self.mouse_btn = buttons;
+        if pressed {
+            self.mouse_press();
+        }
+        if released {
+            self.drag_idx = -1;
+        }
+        if self.drag_idx >= 0 {
+            let idx = self.drag_idx as usize;
+            if idx < self.count {
+                let win = &mut self.windows[idx];
+                let max_x = (vga::COLS - win.w) as i32;
+                let max_y = (TASKBAR_Y - win.h) as i32;
+                win.x = (self.mouse_x - self.drag_off_x).clamp(0, max_x.max(0)) as usize;
+                win.y = (self.mouse_y - self.drag_off_y).clamp(0, max_y.max(0)) as usize;
+            } else {
+                self.drag_idx = -1;
+            }
+        }
+        self.draw();
+    }
+
+    fn mouse_press(&mut self) {
+        let mx = self.mouse_x;
+        let my = self.mouse_y;
+        // Taskbar clicks.
+        if my == TASKBAR_Y as i32 {
+            if mx < 10 {
+                self.start_open = !self.start_open;
+                return;
+            }
+            let mut bx: i32 = 11;
+            let mut i = 0usize;
+            while i < self.count {
+                if mx >= bx && mx < bx + 13 {
+                    self.focused = i;
+                    return;
+                }
+                bx += 13;
+                i += 1;
+            }
+            return;
+        }
+        if my > TASKBAR_Y as i32 {
+            return;
+        }
+        // Topmost window first: focused window is drawn last (on top),
+        // then the others in reverse order.
+        let mut pass = 0u8;
+        while pass < 2 {
+            let mut n = 0usize;
+            while n < self.count {
+                let idx = if pass == 0 {
+                    self.focused
+                } else {
+                    self.count - 1 - n
+                };
+                if pass == 1 && idx == self.focused {
+                    n += 1;
+                    continue;
+                }
+                let win = &self.windows[idx];
+                let (wx, wy, ww, wh) = (
+                    win.x as i32,
+                    win.y as i32,
+                    win.w as i32,
+                    win.h as i32,
+                );
+                if mx >= wx && mx < wx + ww && my >= wy && my < wy + wh {
+                    self.focused = idx;
+                    if my == wy + 1 {
+                        // Title bar: start dragging.
+                        self.drag_idx = idx as i32;
+                        self.drag_off_x = mx - wx;
+                        self.drag_off_y = my - wy;
+                    }
+                    return;
+                }
+                n += 1;
+            }
+            pass += 1;
+        }
+    }
+
     pub fn tick(&mut self, ticks: u32) {
         if self.halted {
             return;
@@ -1232,6 +1349,13 @@ TASKMGR DOOM MINECRAFT TERMINAL ABOUT\n");
             self.draw_start();
         }
         self.draw_taskbar();
+        // Mouse cursor last so it is always visible.
+        vga::put_char(
+            self.mouse_x as usize,
+            self.mouse_y as usize,
+            0xDB,
+            0xF0,
+        );
     }
 
     fn draw_icons(&self) {

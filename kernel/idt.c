@@ -4,6 +4,7 @@
 #include <pic.h>
 #include <pit.h>
 #include <keyboard.h>
+#include <mouse.h>
 
 struct idt_entry {
 	uint16_t base_lo;
@@ -115,6 +116,8 @@ void dispatch_handler(regs_t *regs)
 			pit_irq();
 		else if (irq == 1)
 			keyboard_irq();
+		else if (irq == 12)
+			mouse_irq();
 		pic_send_eoi(irq);
 	}
 }

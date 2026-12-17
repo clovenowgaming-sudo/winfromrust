@@ -24,8 +24,8 @@ void pic_remap(void)
 
 	(void)mask1;
 	(void)mask2;
-	outb(PIC1_DATA, 0xFC);	/* unmask timer + keyboard only */
-	outb(PIC2_DATA, 0xFF);	/* mask all slave IRQs */
+	outb(PIC1_DATA, 0xF8);	/* timer + keyboard + cascade (slave) */
+	outb(PIC2_DATA, 0xEF);	/* + IRQ12 (PS/2 mouse) */
 }
 
 void pic_send_eoi(uint8_t irq)
